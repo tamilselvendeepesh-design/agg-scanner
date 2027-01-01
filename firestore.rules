@@ -6,9 +6,10 @@ service cloud.firestore {
       allow read, delete: if request.auth != null;
       allow create, update: if request.auth != null
         && job.matches('T[0-9]{2}-[0-9]{5}')
-        && request.resource.data.keys().hasOnly(['date', 'tests', 'added'])
+        && request.resource.data.keys().hasOnly(['date', 'tests', 'desc', 'added'])
         && request.resource.data.date is string && request.resource.data.date.size() == 10
-        && request.resource.data.tests is list && request.resource.data.tests.size() <= 30;
+        && request.resource.data.tests is list && request.resource.data.tests.size() <= 30
+        && request.resource.data.desc in ['', 'S', 'O', 'MS', 'NS'];
     }
   }
 }

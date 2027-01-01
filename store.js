@@ -11,9 +11,9 @@ export async function openStore(onUser, onJobs, onError) {
     onUser(true);
     onJobs(load());
     return {
-      async save(job, date, tests) {
+      async save(job, date, tests, desc) {
         const jobs = load(), old = jobs.find(j => j.job === job);
-        if (old) old.tests = tests; else jobs.push({ job, date, tests });
+        if (old) Object.assign(old, { tests, desc }); else jobs.push({ job, date, tests, desc });
         keep(jobs);
         return Boolean(old);
       },
@@ -35,11 +35,11 @@ export async function openStore(onUser, onJobs, onError) {
     // Firebase only knows emails, so the username "sam" is stored there as sam@agg.local.
     login: (name, password) => auth.signInWithEmailAndPassword(login, `${name.trim().toLowerCase()}@agg.local`, password),
     logout: () => auth.signOut(login),
-    // Scanning a job again updates its tests but keeps its date and place in the list.
-    save: (job, date, tests) => fs.runTransaction(db, async t => {
+    // Scanning a job again updates its tests and description but keeps its date and place in the list.
+    save: (job, date, tests, desc) => fs.runTransaction(db, async t => {
       const ref = fs.doc(db, "jobs", job), old = await t.get(ref);
-      if (old.exists()) t.update(ref, { tests });
-      else t.set(ref, { date, tests, added: fs.serverTimestamp() });
+      if (old.exists()) t.update(ref, { tests, desc });
+      else t.set(ref, { date, tests, desc, added: fs.serverTimestamp() });
       return old.exists();
     }),
     remove: job => fs.deleteDoc(fs.doc(db, "jobs", job)),

@@ -13,6 +13,21 @@ export const TESTS = [
   ["pH meter test", /\bpH\b/i],
 ];
 export const NAMES = TESTS.map(t => t[0]);
+// Job descriptions: [code saved, meaning, pattern]. The first match wins, because
+// "Fine Aggregate(M.Sand)" is manufactured sand, not plain fine aggregate.
+export const DESCS = [
+  ["MS", "Manufactured sand", /\bM[.\s-]*Sand\b|manufactured sand|aggregates?\s*\(M\.?\s?S\b/i],
+  ["NS", "Natural sand", /\bN[.\s-]*Sand\b|natural sand|aggregates?\s*\(N\.?\s?S\b/i],
+  ["O", "Coarse aggregate", /coarse aggregate/i],
+  ["S", "Fine aggregate", /fine aggregate|\bsand\b/i],
+];
+// Only the lines from "Job Description" to "Thank you": the test table also mentions aggregates.
+const described = lines => {
+  const from = lines.findIndex(l => /job desc/i.test(l));
+  if (from < 0) return "";
+  const to = lines.findIndex((l, i) => i > from && /thank you|recent order/i.test(l));
+  return lines.slice(from, to < 0 ? from + 4 : to).join("\n");
+};
 // Item codes that belong to other departments, so they need no warning.
 const OTHERS = /T01254|T01448|AS0033|AS0048|AS0049|AS0051|AS0256/;
 const CODE = /^(T0\d{4}|AS0\d{3}|WWW\d{3})$/;
@@ -38,11 +53,14 @@ export function parse(readings) {
       if (!OTHERS.test(w) && !TESTS.some(t => t[1].test(w))) unknown.set(w, (unknown.get(w) ?? 0) + 1);
     }
   }
+  const about = readings.map(described).join("\n");
+  const desc = DESCS.find(d => d[2].test(about))?.[0] ?? "";
   const warnings = [];
   if (!jobs.size) warnings.push("Could not read the job number. Please type it in.");
   if (jobs.size > 1) warnings.push(`The job number was read two ways: ${[...jobs].join(" and ")}. Please check it.`);
+  if (!desc) warnings.push("Could not read the job description. Please choose it.");
   if (!codes) warnings.push("Could not read the test table. Deny and retake the photo, or tick the tests yourself.");
   // One pass often misreads a digit, so only a code every pass agrees on is really new.
   for (const [w, seen] of unknown) if (seen === readings.length) warnings.push(`Item code ${w} is new to the app. Check whether it is one of your tests.`);
-  return { job: [...jobs][0] ?? "", tests: NAMES.filter(n => tests.has(n)), warnings };
+  return { job: [...jobs][0] ?? "", desc, tests: NAMES.filter(n => tests.has(n)), warnings };
 }

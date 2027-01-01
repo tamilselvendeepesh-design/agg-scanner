@@ -1,4 +1,4 @@
-import { NAMES, parse } from "./forms.js";
+import { DESCS, NAMES, parse } from "./forms.js";
 import { readPhoto, startReader } from "./reader.js";
 import { enter, hero, pop, sweep, toTop } from "./motion.js";
 import { openStore, preview } from "./store.js";
@@ -34,9 +34,10 @@ function showJobs(list) {
   $("scroll").hidden = $("excel").hidden = !jobs.length;
   document.querySelector("thead").replaceChildren(el("tr", {},
     el("th", { scope: "col" }, "Date"), el("th", { scope: "col" }, "Job number"),
+    el("th", { scope: "col" }, el("span", {}, "Job description")),
     ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { ariaLabel: "Remove" })));
   document.querySelector("tbody").replaceChildren(...jobs.map(j => el("tr", { id: j.job },
-    el("td", {}, j.date), el("td", {}, j.job),
+    el("td", {}, j.date), el("td", {}, j.job), el("td", {}, j.desc ?? ""),
     ...NAMES.map(n => el("td", { innerHTML: j.tests.includes(n) ? TICK : "" })),
     el("td", {}, el("button", { ariaLabel: `Remove ${j.job}`, onclick: () => remove(j.job) }, "×")))));
   showSaved();
@@ -81,13 +82,15 @@ for (const input of document.querySelectorAll("input[type=file]")) input.onchang
   try {
     const form = parse(await readPhoto(file));
     $("job").value = form.job;
+    $("descs").replaceChildren(...DESCS.map(([code, meaning]) => el("label", {},
+      el("input", { type: "radio", name: "desc", value: code, checked: code === form.desc }), el("b", {}, code), meaning)));
     $("checks").replaceChildren(...NAMES.map(n => el("label", { className: "check" },
       el("input", { type: "checkbox", value: n, checked: form.tests.includes(n) }), n)));
     $("warnings").replaceChildren(...form.warnings.map(w => el("li", {}, w)));
     $("warnings").hidden = !form.warnings.length;
     $("job").ariaInvalid = null;
     reviewing(true);
-    enter("#review > label, #job, #checks");
+    enter("#review > label, #job, #descs, #checks");
     say(form.tests.length ? "Check this against the photo." : "None of your tests were found on this form.");
   } catch (err) {
     console.error(err);
@@ -103,10 +106,11 @@ $("review").onsubmit = async e => {
   e.preventDefault();
   const job = $("job").value.trim().toUpperCase();
   const tests = [...$("checks").querySelectorAll(":checked")].map(i => i.value);
+  const desc = $("descs").querySelector(":checked")?.value ?? "";
   if (!/^T\d\d-\d{5}$/.test(job)) { $("job").ariaInvalid = "true"; say("The job number should look like T26-12345.", true); toTop(); return $("job").focus(); }
   $("approve").disabled = true;
   try {
-    const updated = await store.save(job, new Date().toLocaleDateString("en-GB"), tests);
+    const updated = await store.save(job, new Date().toLocaleDateString("en-GB"), tests, desc);
     justSaved = job;
     reviewing(false);
     toTop();
@@ -117,11 +121,11 @@ $("review").onsubmit = async e => {
 };
 
 $("excel").onclick = async () => {
-  const head = ["Date", "Job number", ...NAMES].map(value => ({ value, fontWeight: "bold", wrap: true }));
-  const rows = jobs.map(j => [{ value: j.date }, { value: j.job },
+  const head = ["Date", "Job number", "Job description", ...NAMES].map(value => ({ value, fontWeight: "bold", wrap: true }));
+  const rows = jobs.map(j => [{ value: j.date }, { value: j.job }, { value: j.desc ?? "", align: "center" },
     ...NAMES.map(n => j.tests.includes(n) ? { value: "✓", align: "center" } : null)]);
   try {
-    await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, ...NAMES.map(() => ({ width: 16 }))], stickyRowsCount: 1 })
+    await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, { width: 12 }, ...NAMES.map(() => ({ width: 16 }))], stickyRowsCount: 1 })
       .toFile("AGG jobs.xlsx");
   } catch (err) { console.error(err); say("The Excel file could not be made. Please try again.", true); }
 };
