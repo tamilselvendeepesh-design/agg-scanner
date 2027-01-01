@@ -1,0 +1,148 @@
+import { NAMES, parse } from "./forms.js";
+import { readPhoto, startReader } from "./reader.js";
+import { enter, hero, pop, sweep, toTop } from "./motion.js";
+import { openStore, preview } from "./store.js";
+
+const $ = id => document.getElementById(id);
+const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "bad" : ""; };
+const TICK = '<svg viewBox="0 0 24 24" role="img" aria-label="Yes"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+let jobs = [], store, justSaved;
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// What to tell the person when Firebase refuses something.
+function explain(err) {
+  console.error(err);
+  return {
+    "auth/invalid-credential": "Wrong username or password.",
+    "auth/invalid-email": "Wrong username or password.",
+    "auth/too-many-requests": "Too many wrong tries. Wait a few minutes.",
+    "auth/network-request-failed": "No internet connection.",
+    "unavailable": "No internet connection. Nothing was saved.",
+    "permission-denied": "This login can't open the jobs. Check the Firestore rules.",
+  }[err.code] ?? "Something went wrong. Please try again.";
+}
+
+function showJobs(list) {
+  jobs = list;
+  $("empty").hidden = jobs.length > 0;
+  $("count").textContent = jobs.length || "";
+  $("scroll").hidden = $("excel").hidden = !jobs.length;
+  document.querySelector("thead").replaceChildren(el("tr", {},
+    el("th", { scope: "col" }, "Date"), el("th", { scope: "col" }, "Job number"),
+    ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { ariaLabel: "Remove" })));
+  document.querySelector("tbody").replaceChildren(...jobs.map(j => el("tr", { id: j.job },
+    el("td", {}, j.date), el("td", {}, j.job),
+    ...NAMES.map(n => el("td", { innerHTML: j.tests.includes(n) ? TICK : "" })),
+    el("td", {}, el("button", { ariaLabel: `Remove ${j.job}`, onclick: () => remove(j.job) }, "×")))));
+  showSaved();
+}
+
+// Brings the job that was just approved into view and draws its ticks.
+function showSaved() {
+  const row = justSaved && document.getElementById(justSaved);
+  if (!row || $("saved").hidden) return;
+  justSaved = undefined;
+  row.scrollIntoView({ block: "center", inline: "nearest" });
+  pop(row.querySelectorAll("svg"));
+}
+
+async function remove(job) {
+  if (!confirm(`Remove ${job}? This can't be undone.`)) return;
+  try { await store.remove(job); say(`Removed ${job}.`); } catch (err) { say(explain(err), true); }
+}
+
+function reviewing(on) {
+  $("review").hidden = !on;
+  $("pick").hidden = $("saved").hidden = on;
+  $("reading").hidden = true;
+  sweep(false);
+  if (!on) {
+    URL.revokeObjectURL($("photo").src);
+    for (const id of ["photo", "shot"]) $(id).removeAttribute("src");
+    $("review").querySelector("details").open = false;
+  }
+}
+
+for (const input of document.querySelectorAll("input[type=file]")) input.onchange = async () => {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  $("photo").src = $("shot").src = URL.createObjectURL(file);
+  $("pick").hidden = $("saved").hidden = true;
+  $("reading").hidden = false;
+  sweep(true);
+  toTop();
+  say("The first scan can take a little longer.");
+  try {
+    const form = parse(await readPhoto(file));
+    $("job").value = form.job;
+    $("checks").replaceChildren(...NAMES.map(n => el("label", { className: "check" },
+      el("input", { type: "checkbox", value: n, checked: form.tests.includes(n) }), n)));
+    $("warnings").replaceChildren(...form.warnings.map(w => el("li", {}, w)));
+    $("warnings").hidden = !form.warnings.length;
+    $("job").ariaInvalid = null;
+    reviewing(true);
+    enter("#review > label, #job, #checks");
+    say(form.tests.length ? "Check this against the photo." : "None of your tests were found on this form.");
+  } catch (err) {
+    console.error(err);
+    reviewing(false);
+    say("That photo could not be read. Please try again.", true);
+  }
+  toTop();
+};
+
+$("deny").onclick = () => { reviewing(false); say("Denied. Nothing was saved."); toTop(); };
+
+$("review").onsubmit = async e => {
+  e.preventDefault();
+  const job = $("job").value.trim().toUpperCase();
+  const tests = [...$("checks").querySelectorAll(":checked")].map(i => i.value);
+  if (!/^T\d\d-\d{5}$/.test(job)) { $("job").ariaInvalid = "true"; say("The job number should look like T26-12345.", true); toTop(); return $("job").focus(); }
+  $("approve").disabled = true;
+  try {
+    const updated = await store.save(job, new Date().toLocaleDateString("en-GB"), tests);
+    justSaved = job;
+    reviewing(false);
+    toTop();
+    showSaved();
+    say(`${updated ? "Updated" : "Saved"} ${job}.`);
+  } catch (err) { say(explain(err), true); toTop(); }
+  $("approve").disabled = false;
+};
+
+$("excel").onclick = async () => {
+  const head = ["Date", "Job number", ...NAMES].map(value => ({ value, fontWeight: "bold", wrap: true }));
+  const rows = jobs.map(j => [{ value: j.date }, { value: j.job },
+    ...NAMES.map(n => j.tests.includes(n) ? { value: "✓", align: "center" } : null)]);
+  try {
+    await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, ...NAMES.map(() => ({ width: 16 }))], stickyRowsCount: 1 })
+      .toFile("AGG jobs.xlsx");
+  } catch (err) { console.error(err); say("The Excel file could not be made. Please try again.", true); }
+};
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  say("Logging in…");
+  try { await store.login($("username").value, $("password").value); $("password").value = ""; say(""); }
+  catch (err) { say(explain(err), true); }
+};
+$("logout").onclick = () => store.logout();
+
+$("preview").hidden = !preview;
+try {
+  store = await openStore(loggedIn => {
+    $("login").hidden = loggedIn;
+    $("app").hidden = !loggedIn;
+    $("logout").hidden = !loggedIn || preview;
+    reviewing(false);
+    if (!loggedIn) return enter("#login > *");
+    hero();
+    startReader().catch(console.error);  // load the reader early so the first scan is quicker
+  }, showJobs, err => say(explain(err), true));
+} catch (err) { say("Could not connect. Check your internet and reopen the app.", true); console.error(err); }

@@ -1,0 +1,48 @@
+// Turns the words read from a form into a job number and your department's tests.
+// Each test: [name shown, pattern for its name, item code or standard].
+export const TESTS = [
+  ["Water soluble chloride", /wate?r[- ]soluble chloride|T00051|T00997/i],
+  ["Humus", /humus|T00939/i],
+  ["Acid soluble sulphate", /acid[- ](soluble )?sul(ph|f)ate|WWW378/i],
+  ["EDX (DXRF)", /elemental analysis|\bD?XRF|\bEDX|T00119/i],
+  ["Total sulphur content", /total sul(ph|f)ur/i],
+  ["Water soluble sulphate", /wate?r[- ]soluble sul(ph|f)ate/i],
+  ["Loss on ignition", /loss o[nf] ignition|\bLOI\b/i],
+  ["Potential alkali (chemical method)", /alkali[^\n]*chemical|C ?289\b/i],
+  ["Acid soluble content", /acid[- ]soluble content/i],
+  ["pH meter test", /\bpH\b/i],
+];
+export const NAMES = TESTS.map(t => t[0]);
+// Item codes that belong to other departments, so they need no warning.
+const OTHERS = /T01254|T01448|AS0033|AS0048|AS0049|AS0051|AS0256/;
+const CODE = /^(T0\d{4}|AS0\d{3}|WWW\d{3})$/;
+
+// The reader mixes up letter O and zero inside item codes.
+const cleanCode = s => {
+  s = s.toUpperCase().replace(/[.,:;|]/g, "");
+  return /^(T|AS)[O\d]/.test(s) ? s.replace(/(?<=[A-Z\d])O/g, "0") : s;
+};
+
+// readings: one list of text lines per reading pass over the same photo.
+export function parse(readings) {
+  const jobs = new Set(), tests = new Set(), unknown = new Map();
+  let codes = 0;
+  for (const lines of readings) {
+    const words = lines.flatMap(l => l.split(/\s+/)).map(cleanCode);
+    const text = lines.join("\n") + "\n" + words.join("\n");
+    const job = text.match(/\bT\d\d-\d{5}\b/);
+    if (job) jobs.add(job[0]);
+    for (const [name, pattern] of TESTS) if (pattern.test(text)) tests.add(name);
+    for (const w of new Set(words.filter(w => CODE.test(w)))) {
+      codes++;
+      if (!OTHERS.test(w) && !TESTS.some(t => t[1].test(w))) unknown.set(w, (unknown.get(w) ?? 0) + 1);
+    }
+  }
+  const warnings = [];
+  if (!jobs.size) warnings.push("Could not read the job number. Please type it in.");
+  if (jobs.size > 1) warnings.push(`The job number was read two ways: ${[...jobs].join(" and ")}. Please check it.`);
+  if (!codes) warnings.push("Could not read the test table. Deny and retake the photo, or tick the tests yourself.");
+  // One pass often misreads a digit, so only a code every pass agrees on is really new.
+  for (const [w, seen] of unknown) if (seen === readings.length) warnings.push(`Item code ${w} is new to the app. Check whether it is one of your tests.`);
+  return { job: [...jobs][0] ?? "", tests: NAMES.filter(n => tests.has(n)), warnings };
+}

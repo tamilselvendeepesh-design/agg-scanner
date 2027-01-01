@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AGG Scanner</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0b10">
+<meta name="apple-mobile-web-app-title" content="AGG Scanner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="aurora" aria-hidden="true"><span></span></div>
+<header>
+  <img src="icon-192.png" alt="" width="28" height="28">
+  <h1>AGG Scanner</h1>
+  <button id="logout" hidden>Log out</button>
+</header>
+<p id="preview" class="note" hidden>Preview: not connected to Firebase, so jobs stay on this device only.</p>
+
+<p id="status" role="status"></p>
+
+<form id="login" hidden>
+  <h2>Welcome back.</h2>
+  <label for="username">Username</label>
+  <input id="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button class="main">Log in</button>
+</form>
+
+<main id="app" hidden>
+  <section id="pick">
+    <h2>Scan a form.</h2>
+    <div class="stage" aria-hidden="true"><div class="sheet">
+      <b></b><u></u><u></u><hr>
+      <p><u></u><svg viewBox="0 0 24 24"><path pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg></p>
+      <p><u></u><svg viewBox="0 0 24 24"><path pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg></p>
+      <p><u></u></p>
+      <p><u></u><svg viewBox="0 0 24 24"><path pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg></p>
+      <p><u></u></p>
+    </div></div>
+    <div class="go">
+      <label class="main">Take a photo<input type="file" accept="image/*" capture="environment"></label>
+      <label class="glass">Choose one<input type="file" accept="image/*"></label>
+    </div>
+  </section>
+
+  <section id="reading" hidden>
+    <h2>Reading.</h2>
+    <div class="stage"><div id="frame"><img id="shot" alt=""><span id="beam"></span></div></div>
+  </section>
+
+  <form id="review" novalidate hidden>
+    <ul id="warnings" class="note" hidden></ul>
+    <label for="job">Job number</label>
+    <input id="job" autocomplete="off" autocapitalize="characters" placeholder="T26-00000">
+    <fieldset><legend>Tests on this form</legend><div id="checks"></div></fieldset>
+    <details><summary>Show the photo</summary><img id="photo" alt="The form you scanned, to check against"></details>
+    <div id="decide"><button type="button" id="deny" class="glass">Deny</button><button id="approve" class="main">Approve</button></div>
+  </form>
+
+  <section id="saved">
+    <div class="bar"><h2>Jobs <span id="count"></span></h2><button id="excel" class="glass" hidden>Excel <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg></button></div>
+    <p id="empty">No jobs yet. Scan a form to add the first one.</p>
+    <div id="scroll" tabindex="0" role="region" aria-label="Jobs table" hidden><table><thead></thead><tbody></tbody></table></div>
+  </section>
+</main>
+<script src="vendor/write-excel-file.min.js" defer></script>
+<script src="vendor/gsap.min.js" defer></script>
+<script src="vendor/lenis.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
