@@ -9,3 +9,5 @@ export const firebaseConfig = {
   messagingSenderId: "770630822457",
   appId: "1:770630822457:web:3687f853ae5dd8cb6dfbe8",
 };
+// The web app address of sheet.gs, which keeps the Google Sheet up to date. null = no Google Sheet.
+export const sheetUrl = null;

@@ -66,8 +66,13 @@
 
   <section id="saved">
     <div class="bar"><h2>Jobs <span id="count"></span></h2><button id="excel" class="glass" hidden>Excel <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg></button></div>
-    <p id="empty">No jobs yet. Scan a form to add the first one.</p>
+    <div id="find">
+      <select id="month" aria-label="Month"></select>
+      <input id="search" type="search" aria-label="Search every month by job number" placeholder="Search all jobs" autocomplete="off" enterkeyhint="search">
+    </div>
+    <p id="empty"></p>
     <div id="scroll" tabindex="0" role="region" aria-label="Jobs table" hidden><table><thead></thead><tbody></tbody></table></div>
+    <p id="hint" hidden>Tap a tick when that test is done. It turns green.</p>
   </section>
 </main>
 <script src="vendor/write-excel-file.min.js" defer></script>

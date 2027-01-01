@@ -79,7 +79,10 @@ details { margin-top: .8rem } summary { min-height: 46px; align-content: center;
 #saved { padding-top: 3rem }
 .bar { display: flex; justify-content: space-between; align-items: center; min-height: 46px } .bar h2 { font-size: 2rem }
 #count { color: var(--soft); font-variant-numeric: tabular-nums }
-#empty { color: var(--soft) }
+#find { display: flex; gap: .6rem; margin-top: .9rem }
+#find > * { flex: 1; min-width: 0 }
+select, input#search { min-height: 50px; margin: 0; padding: .4rem .9rem; font: inherit; font-size: 1rem; color: var(--ink); background: var(--card); border: 1px solid rgb(255 255 255 / .18); border-radius: 16px }
+#empty, #hint { color: var(--soft) } #hint { margin: .8rem .3rem 0; font-size: .9rem }
 #scroll { margin-top: .9rem; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 22px; scrollbar-width: none }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums }
 th, td { padding: .3rem; text-align: center; white-space: nowrap; background: var(--card); border-bottom: 1px solid rgb(255 255 255 / .06) }
@@ -91,4 +94,5 @@ th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; padding-inline: .9rem
 th:nth-child(2), td:nth-child(2) { position: sticky; left: 0; z-index: 1; padding-inline: .5rem } td:nth-child(-n+3):not(:first-child) { font-weight: 600 }
 th:nth-child(n+3), td:nth-child(n+3) { min-width: 44px }
 td svg { display: block; width: 26px; margin: auto; padding: 5px; background: var(--main); border-radius: 50%; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+td.done { background: #1f9d4d } td.done svg { background: none }
 td button { padding: 0; width: 46px; color: var(--soft); font-size: 1.4rem; font-weight: 300 }

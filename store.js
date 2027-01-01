@@ -1,10 +1,14 @@
 // Where approved jobs are kept: your Firebase project, or this device in preview mode.
-import { firebaseConfig } from "./config.js";
+import { firebaseConfig, sheetUrl } from "./config.js";
 
 export const preview = !firebaseConfig;
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
 
-export async function openStore(onUser, onJobs, onError) {
+// Tests already done: kept when a form is scanned again, unless the test is no longer on it.
+const kept = (old, tests) => (old.done ?? []).filter(t => tests.includes(t));
+const marked = (old, test, done) => [...(old.done ?? []).filter(t => t !== test), ...(done ? [test] : [])];
+
+export async function openStore(onUser, onJobs, onError, onSheetBehind) {
   if (preview) {
     const load = () => JSON.parse(localStorage.getItem("jobs") ?? "[]");
     const keep = jobs => { localStorage.setItem("jobs", JSON.stringify(jobs)); onJobs(jobs); };
@@ -13,9 +17,14 @@ export async function openStore(onUser, onJobs, onError) {
     return {
       async save(job, date, tests, desc) {
         const jobs = load(), old = jobs.find(j => j.job === job);
-        if (old) Object.assign(old, { tests, desc }); else jobs.push({ job, date, tests, desc });
+        if (old) Object.assign(old, { tests, desc, done: kept(old, tests) }); else jobs.push({ job, date, tests, desc, done: [] });
         keep(jobs);
         return Boolean(old);
+      },
+      async mark(job, test, done) {
+        const jobs = load(), old = jobs.find(j => j.job === job);
+        old.done = marked(old, test, done);
+        keep(jobs);
       },
       async remove(job) { keep(load().filter(j => j.job !== job)); },
     };
@@ -23,6 +32,18 @@ export async function openStore(onUser, onJobs, onError) {
   const [{ initializeApp }, auth, fs] = await Promise.all(["app", "auth", "firestore"].map(m => import(`${SDK}${m}.js`)));
   const app = initializeApp(firebaseConfig), login = auth.getAuth(app), db = fs.getFirestore(app);
   let stop;
+  // Copies one job to the Google Sheet. If a copy was missed, the next one sends every job.
+  async function copy(job) {
+    if (!sheetUrl) return;
+    const all = Boolean(localStorage.getItem("sheetBehind"));
+    localStorage.setItem("sheetBehind", "1");
+    try {
+      const body = JSON.stringify({ token: await login.currentUser.getIdToken(), job, all });
+      if (!(await (await fetch(sheetUrl, { method: "POST", body })).json()).ok) throw new Error("The Google Sheet refused the update");
+      localStorage.removeItem("sheetBehind");
+    } catch (err) { console.error(err); onSheetBehind(); }
+  }
+  const change = async (job, work) => { const result = await work; copy(job); return result; };
   auth.onAuthStateChanged(login, user => {
     stop?.();
     stop = undefined;
@@ -36,12 +57,17 @@ export async function openStore(onUser, onJobs, onError) {
     login: (name, password) => auth.signInWithEmailAndPassword(login, `${name.trim().toLowerCase()}@agg.local`, password),
     logout: () => auth.signOut(login),
     // Scanning a job again updates its tests and description but keeps its date and place in the list.
-    save: (job, date, tests, desc) => fs.runTransaction(db, async t => {
+    save: (job, date, tests, desc) => change(job, fs.runTransaction(db, async t => {
       const ref = fs.doc(db, "jobs", job), old = await t.get(ref);
-      if (old.exists()) t.update(ref, { tests, desc });
-      else t.set(ref, { date, tests, desc, added: fs.serverTimestamp() });
+      if (old.exists()) t.update(ref, { tests, desc, done: kept(old.data(), tests) });
+      else t.set(ref, { date, tests, desc, done: [], added: fs.serverTimestamp() });
       return old.exists();
-    }),
-    remove: job => fs.deleteDoc(fs.doc(db, "jobs", job)),
+    })),
+    // A transaction, so a change made without internet fails openly instead of being lost later.
+    mark: (job, test, done) => change(job, fs.runTransaction(db, async t => {
+      const ref = fs.doc(db, "jobs", job);
+      t.update(ref, { done: marked((await t.get(ref)).data(), test, done) });
+    })),
+    remove: job => change(job, fs.deleteDoc(fs.doc(db, "jobs", job))),
   };
 }

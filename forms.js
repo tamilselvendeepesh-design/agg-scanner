@@ -28,6 +28,12 @@ const described = lines => {
   const to = lines.findIndex((l, i) => i > from && /thank you|recent order/i.test(l));
   return lines.slice(from, to < 0 ? from + 4 : to).join("\n");
 };
+// Jobs to list: a search looks through every job, otherwise only the chosen month ("2027-01").
+export const monthOf = date => date.split("/").reverse().slice(0, 2).join("-");
+export function pick(jobs, month, search) {
+  const key = s => s.toUpperCase().replace(/[^A-Z\d]/g, "");
+  return key(search) ? jobs.filter(j => key(j.job).includes(key(search))) : jobs.filter(j => monthOf(j.date) === month);
+}
 // Item codes that belong to other departments, so they need no warning.
 const OTHERS = /T01254|T01448|AS0033|AS0048|AS0049|AS0051|AS0256/;
 const CODE = /^(T0\d{4}|AS0\d{3}|WWW\d{3})$/;

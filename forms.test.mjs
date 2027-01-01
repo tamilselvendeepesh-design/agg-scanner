@@ -1,7 +1,7 @@
 // Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parse } from "./forms.js";
+import { parse, pick } from "./forms.js";
 
 test("finds the job and only this department's tests", () => {
   const r = parse([["Job No: T26-00001", "Job Description: SAND (FINE AGGREGATE)", "3 ASO033 Drying Shrinkage", "4 ASO049 Potential Alkali Reactivity(Mortar-Bar Method)",
@@ -26,6 +26,15 @@ test("reads the job description", () => {
   assert.equal(desc(["Job Description: NATURAL SAND (FINE AGGREGATE)"]), "NS");
   assert.equal(desc(["Job Description:", "Fine Aggregate(N.Sand)"]), "NS");
   assert.equal(desc(["Job Description:", "Thank you", "Package Price [Fine Aggregates"]), "");
+});
+test("lists one month, and searches every month", () => {
+  const jobs = [{ job: "T26-81252", date: "30/12/2026" }, { job: "T26-76937", date: "01/01/2027" }];
+  const found = (...a) => pick(jobs, ...a).map(j => j.job);
+  assert.deepEqual(found("2027-01", ""), ["T26-76937"]);
+  assert.deepEqual(found("2026-12", " "), ["T26-81252"]);
+  assert.deepEqual(found("2027-01", "81252"), ["T26-81252"]);
+  assert.deepEqual(found("2027-01", "t26 812"), ["T26-81252"]);
+  assert.deepEqual(found("2027-01", "99999"), []);
 });
 test("warns about unclear readings", () => {
   const w = (...readings) => parse(readings).warnings.join(" ");

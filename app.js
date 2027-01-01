@@ -1,11 +1,12 @@
-import { DESCS, NAMES, parse } from "./forms.js";
+import { DESCS, NAMES, monthOf, parse, pick } from "./forms.js";
 import { readPhoto, startReader } from "./reader.js";
 import { enter, hero, pop, sweep, toTop } from "./motion.js";
 import { openStore, preview } from "./store.js";
 
 const $ = id => document.getElementById(id);
 const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "bad" : ""; };
-const TICK = '<svg viewBox="0 0 24 24" role="img" aria-label="Yes"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const today = () => new Date().toLocaleDateString("en-GB");
 let jobs = [], store, justSaved;
 
 function el(tag, props, ...children) {
@@ -29,22 +30,49 @@ function explain(err) {
 
 function showJobs(list) {
   jobs = list;
-  $("empty").hidden = jobs.length > 0;
-  $("count").textContent = jobs.length || "";
-  $("scroll").hidden = $("excel").hidden = !jobs.length;
+  const now = monthOf(today()), months = [...new Set([now, ...jobs.map(j => monthOf(j.date))])].sort().reverse();
+  const chosen = months.includes($("month").value) ? $("month").value : now;
+  $("month").replaceChildren(...months.map(m => el("option", { value: m, selected: m === chosen },
+    new Date(`${m}-01T00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }))));
+  $("excel").hidden = !jobs.length;
+  listJobs();
+}
+
+// Fills the table with the chosen month, or with what the search finds in any month.
+function listJobs() {
+  const search = $("search").value.trim(), shown = pick(jobs, $("month").value, search);
+  $("month").disabled = Boolean(search);
+  $("empty").hidden = shown.length > 0;
+  $("empty").textContent = search ? `No job matches “${search}”.` : jobs.length ? "No jobs in this month." : "No jobs yet. Scan a form to add the first one.";
+  $("count").textContent = shown.length || "";
+  $("scroll").hidden = $("hint").hidden = !shown.length;
   document.querySelector("thead").replaceChildren(el("tr", {},
     el("th", { scope: "col" }, "Date"), el("th", { scope: "col" }, "Job number"),
     el("th", { scope: "col" }, el("span", {}, "Job description")),
     ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { ariaLabel: "Remove" })));
-  document.querySelector("tbody").replaceChildren(...jobs.map(j => el("tr", { id: j.job },
+  document.querySelector("tbody").replaceChildren(...shown.map(j => el("tr", { id: j.job },
     el("td", {}, j.date), el("td", {}, j.job), el("td", {}, j.desc ?? ""),
-    ...NAMES.map(n => el("td", { innerHTML: j.tests.includes(n) ? TICK : "" })),
+    ...NAMES.map(n => j.tests.includes(n) ? tickBox(j, n) : el("td")),
     el("td", {}, el("button", { ariaLabel: `Remove ${j.job}`, onclick: () => remove(j.job) }, "×")))));
   showSaved();
 }
 
+function tickBox(j, test) {
+  const done = Boolean(j.done?.includes(test));
+  return el("td", { className: done ? "done" : "" }, el("button", { innerHTML: TICK, ariaPressed: String(done), ariaLabel: `${test} done, ${j.job}`,
+    onclick: async e => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      try { await store.mark(j.job, test, !done); }
+      catch (err) { button.disabled = false; say(explain(err), true); toTop(); }
+    } }));
+}
+$("month").onchange = $("search").oninput = listJobs;
+
 // Brings the job that was just approved into view and draws its ticks.
 function showSaved() {
+  const saved = justSaved && !$("saved").hidden && jobs.find(j => j.job === justSaved);
+  if (saved && !document.getElementById(justSaved)) { $("search").value = ""; $("month").value = monthOf(saved.date); return listJobs(); }
   const row = justSaved && document.getElementById(justSaved);
   if (!row || $("saved").hidden) return;
   justSaved = undefined;
@@ -110,7 +138,7 @@ $("review").onsubmit = async e => {
   if (!/^T\d\d-\d{5}$/.test(job)) { $("job").ariaInvalid = "true"; say("The job number should look like T26-12345.", true); toTop(); return $("job").focus(); }
   $("approve").disabled = true;
   try {
-    const updated = await store.save(job, new Date().toLocaleDateString("en-GB"), tests, desc);
+    const updated = await store.save(job, today(), tests, desc);
     justSaved = job;
     reviewing(false);
     toTop();
@@ -123,7 +151,7 @@ $("review").onsubmit = async e => {
 $("excel").onclick = async () => {
   const head = ["Date", "Job number", "Job description", ...NAMES].map(value => ({ value, fontWeight: "bold", wrap: true }));
   const rows = jobs.map(j => [{ value: j.date }, { value: j.job }, { value: j.desc ?? "", align: "center" },
-    ...NAMES.map(n => j.tests.includes(n) ? { value: "✓", align: "center" } : null)]);
+    ...NAMES.map(n => j.tests.includes(n) ? { value: "✓", align: "center", ...(j.done?.includes(n) && { backgroundColor: "#34C759" }) } : null)]);
   try {
     await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, { width: 12 }, ...NAMES.map(() => ({ width: 16 }))], stickyRowsCount: 1 })
       .toFile("AGG jobs.xlsx");
@@ -148,5 +176,6 @@ try {
     if (!loggedIn) return enter("#login > *");
     hero();
     startReader().catch(console.error);  // load the reader early so the first scan is quicker
-  }, showJobs, err => say(explain(err), true));
+  }, showJobs, err => say(explain(err), true),
+    () => say("Saved in the app. The Google Sheet will catch up after your next change.", true));
 } catch (err) { say("Could not connect. Check your internet and reopen the app.", true); console.error(err); }
