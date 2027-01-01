@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "bad" : ""; };
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const today = () => new Date().toLocaleDateString("en-GB");
+const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>';
 let jobs = [], store, justSaved;
 
 function el(tag, props, ...children) {
@@ -51,10 +52,16 @@ function listJobs() {
     el("th", { scope: "col" }, el("span", {}, "Job description")),
     ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { ariaLabel: "Remove" })));
   document.querySelector("tbody").replaceChildren(...shown.map(j => el("tr", { id: j.job },
-    el("td", {}, j.date), el("td", {}, j.job), el("td", {}, j.desc ?? ""),
+    el("td", {}, j.date), el("td", {}, editButton(j)), el("td", {}, j.desc ?? ""),
     ...NAMES.map(n => j.tests.includes(n) ? tickBox(j, n) : el("td")),
     el("td", {}, el("button", { ariaLabel: `Remove ${j.job}`, onclick: () => remove(j.job) }, "×")))));
   showSaved();
+}
+
+function editButton(j) {
+  const button = el("button", { className: "edit", innerHTML: PENCIL, ariaLabel: `Edit ${j.job}`, onclick: () => { review(j, true); say("Change the tests, then save."); toTop(); } });
+  button.prepend(j.job);
+  return button;
 }
 
 function tickBox(j, test) {
@@ -97,6 +104,25 @@ function reviewing(on) {
   }
 }
 
+// Opens the form for a new scan, or to edit a job already in the table.
+function review(form, editing = false) {
+  $("job").value = form.job;
+  $("job").readOnly = editing;
+  $("descs").replaceChildren(...DESCS.map(([code, meaning]) => el("label", {},
+    el("input", { type: "radio", name: "desc", value: code, checked: code === form.desc }), el("b", {}, code), meaning)));
+  $("checks").replaceChildren(...NAMES.map(n => el("label", { className: "check" },
+    el("input", { type: "checkbox", value: n, checked: form.tests.includes(n) }), n)));
+  const warnings = form.warnings ?? [];
+  $("warnings").replaceChildren(...warnings.map(w => el("li", {}, w)));
+  $("warnings").hidden = !warnings.length;
+  $("job").ariaInvalid = null;
+  $("review").querySelector("details").hidden = editing;
+  $("deny").textContent = editing ? "Cancel" : "Deny";
+  $("approve").textContent = editing ? "Save" : "Approve";
+  reviewing(true);
+  enter("#review > label, #job, #descs, #checks");
+}
+
 for (const input of document.querySelectorAll("input[type=file]")) input.onchange = async () => {
   const file = input.files[0];
   input.value = "";
@@ -109,16 +135,7 @@ for (const input of document.querySelectorAll("input[type=file]")) input.onchang
   say("The first scan can take a little longer.");
   try {
     const form = parse(await readPhoto(file));
-    $("job").value = form.job;
-    $("descs").replaceChildren(...DESCS.map(([code, meaning]) => el("label", {},
-      el("input", { type: "radio", name: "desc", value: code, checked: code === form.desc }), el("b", {}, code), meaning)));
-    $("checks").replaceChildren(...NAMES.map(n => el("label", { className: "check" },
-      el("input", { type: "checkbox", value: n, checked: form.tests.includes(n) }), n)));
-    $("warnings").replaceChildren(...form.warnings.map(w => el("li", {}, w)));
-    $("warnings").hidden = !form.warnings.length;
-    $("job").ariaInvalid = null;
-    reviewing(true);
-    enter("#review > label, #job, #descs, #checks");
+    review(form);
     say(form.tests.length ? "Check this against the photo." : "None of your tests were found on this form.");
   } catch (err) {
     console.error(err);
@@ -128,7 +145,7 @@ for (const input of document.querySelectorAll("input[type=file]")) input.onchang
   toTop();
 };
 
-$("deny").onclick = () => { reviewing(false); say("Denied. Nothing was saved."); toTop(); };
+$("deny").onclick = () => { reviewing(false); say($("job").readOnly ? "Nothing was changed." : "Denied. Nothing was saved."); toTop(); };
 
 $("review").onsubmit = async e => {
   e.preventDefault();

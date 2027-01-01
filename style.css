@@ -96,3 +96,6 @@ th:nth-child(n+3), td:nth-child(n+3) { min-width: 44px }
 td svg { display: block; width: 26px; margin: auto; padding: 5px; background: var(--main); border-radius: 50%; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
 td.done { background: #1f9d4d } td.done svg { background: none }
 td button { padding: 0; width: 46px; color: var(--soft); font-size: 1.4rem; font-weight: 300 }
+td .edit { width: auto; gap: .3rem; font-size: inherit; font-weight: 600; color: var(--ink) }
+td .edit svg { width: 13px; margin: 0; padding: 0; background: none; stroke: var(--soft); stroke-width: 2.2; border-radius: 0 }
+#job[readonly] { background: none; border-color: transparent }
