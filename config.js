@@ -10,4 +10,4 @@ export const firebaseConfig = {
   appId: "1:770630822457:web:3687f853ae5dd8cb6dfbe8",
 };
 // The web app address of sheet.gs, which keeps the Google Sheet up to date. null = no Google Sheet.
-export const sheetUrl = null;
+export const sheetUrl = "https://script.google.com/macros/s/AKfycbxDeMqJl6ER0pQCZxF6NP2VDaeYDnQrmRW6NwY_2Iya5MesgitBw6ktGoMJLdaHgDfwtA/exec";

@@ -32,15 +32,15 @@ export async function openStore(onUser, onJobs, onError, onSheetBehind) {
   const [{ initializeApp }, auth, fs] = await Promise.all(["app", "auth", "firestore"].map(m => import(`${SDK}${m}.js`)));
   const app = initializeApp(firebaseConfig), login = auth.getAuth(app), db = fs.getFirestore(app);
   let stop;
-  // Copies one job to the Google Sheet. If a copy was missed, the next one sends every job.
+  // Copies one job to the Google Sheet. This phone's first copy, and the next one after a miss, sends every job.
   async function copy(job) {
     if (!sheetUrl) return;
-    const all = Boolean(localStorage.getItem("sheetBehind"));
-    localStorage.setItem("sheetBehind", "1");
+    const all = localStorage.getItem("sheetUpToDate") !== sheetUrl;
+    localStorage.removeItem("sheetUpToDate");
     try {
       const body = JSON.stringify({ token: await login.currentUser.getIdToken(), job, all });
       if (!(await (await fetch(sheetUrl, { method: "POST", body })).json()).ok) throw new Error("The Google Sheet refused the update");
-      localStorage.removeItem("sheetBehind");
+      localStorage.setItem("sheetUpToDate", sheetUrl);
     } catch (err) { console.error(err); onSheetBehind(); }
   }
   const change = async (job, work) => { const result = await work; copy(job); return result; };

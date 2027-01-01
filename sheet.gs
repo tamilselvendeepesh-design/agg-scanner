@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // Runs inside the Google Sheet (Extensions > Apps Script). The app calls it after each change.
 // It never trusts the caller: it reads the job from Firebase with the caller's own login, so
 // without a valid login Firebase refuses and nothing is written.
@@ -15,12 +16,16 @@ function doPost(e) {
   try {
     const one = ask(JOBS + "/" + job), code = one.getResponseCode();
     if (code !== 200 && code !== 404) return reply(false);
-    if (all) for (let page = ""; page !== undefined;) {
-      const list = ask(JOBS + "?pageSize=300&orderBy=added" + (page && "&pageToken=" + encodeURIComponent(page)));
-      if (list.getResponseCode() !== 200) return reply(false);
-      const body = JSON.parse(list.getContentText());
-      (body.documents || []).forEach(write);
-      page = body.nextPageToken;
+    if (all) {
+      const docs = [];
+      for (let page = ""; page !== undefined;) {
+        const list = ask(JOBS + "?pageSize=300&orderBy=added" + (page && "&pageToken=" + encodeURIComponent(page)));
+        if (list.getResponseCode() !== 200) return reply(false);
+        const body = JSON.parse(list.getContentText());
+        docs.push(...(body.documents || []));
+        page = body.nextPageToken;
+      }
+      writeAll(docs);
     }
     if (code === 200) write(JSON.parse(one.getContentText()));
     else { const row = rowOf(job); if (row) tab().deleteRow(row); }
@@ -44,12 +49,39 @@ function rowOf(job) {
   return tab().getRange(1, 2, tab().getLastRow()).getValues().findIndex(r => r[0] === job) + 1;
 }
 
-function write(doc) {
+// One job as the sheet shows it: a tick for each test, on green once it is done.
+function toRow(doc) {
   const job = doc.name.split("/").pop(), f = doc.fields;
   const list = name => ((f[name] && f[name].arrayValue.values) || []).map(v => v.stringValue);
   const tests = list("tests"), done = list("done");
-  const row = [f.date.stringValue, job, f.desc ? f.desc.stringValue : "", ...TESTS.map(t => tests.includes(t) ? "✓" : "")];
-  const green = ["", "", "", ...TESTS.map(t => tests.includes(t) && done.includes(t) ? "#34C759" : "")].map(c => c || null);
-  tab().getRange(rowOf(job) || tab().getLastRow() + 1, 1, 1, row.length).setNumberFormat("@").setValues([row]).setBackgrounds([green])
-    .setHorizontalAlignments([row.map((_, i) => i < 2 ? "left" : "center")]);
+  return {
+    job,
+    values: [f.date.stringValue, job, f.desc ? f.desc.stringValue : "", ...TESTS.map(t => tests.includes(t) ? "✓" : "")],
+    colours: [null, null, null, ...TESTS.map(t => tests.includes(t) && done.includes(t) ? "#34C759" : null)],
+  };
+}
+
+function put(first, values, colours) {
+  const sheet = tab(), last = first + values.length - 1, size = sheet.getMaxRows();
+  if (last > size) sheet.insertRowsAfter(size, last - size + 500);  // a new tab only has 1000 rows
+  sheet.getRange(first, 1, values.length, values[0].length).setNumberFormat("@").setValues(values).setBackgrounds(colours)
+    .setHorizontalAlignments(values.map(row => row.map((_, i) => i < 2 ? "left" : "center")));
+}
+
+function write(doc) {
+  const { job, values, colours } = toRow(doc);
+  put(rowOf(job) || tab().getLastRow() + 1, [values], [colours]);
+}
+
+// Every job in one go, because writing thousands of rows one by one is too slow.
+function writeAll(docs) {
+  if (!docs.length) return;
+  const range = tab().getRange(1, 1, tab().getLastRow(), TESTS.length + 3);
+  const values = range.getValues(), colours = range.getBackgrounds(), rows = new Map(values.map((r, i) => [r[1], i]));
+  for (const row of docs.map(toRow)) {
+    if (!rows.has(row.job)) rows.set(row.job, values.length);
+    values[rows.get(row.job)] = row.values;
+    colours[rows.get(row.job)] = row.colours;
+  }
+  put(1, values, colours);
 }

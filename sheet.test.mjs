@@ -7,11 +7,14 @@ import { NAMES } from "./forms.js";
 // Runs sheet.gs against a pretend Google Sheet and a pretend Firebase.
 function open(docs) {
   const rows = [], colours = [];
+  let size = 1000;
   const sheet = {
-    getLastRow: () => rows.length, setFrozenRows() {}, deleteRow: n => { rows.splice(n - 1, 1); colours.splice(n - 1, 1); },
-    getRange: (r, c, n = 1) => {
-      const range = { getValues: () => rows.slice(r - 1, r - 1 + n).map(x => [x[c - 1]]), setValues: v => { rows[r - 1] = v[0]; return range; },
-        setBackgrounds: v => { colours[r - 1] = v[0]; return range; } };
+    getLastRow: () => rows.length, getMaxRows: () => size, insertRowsAfter: (_, n) => { size += n; }, setFrozenRows() {}, deleteRow: n => { rows.splice(n - 1, 1); colours.splice(n - 1, 1); },
+    getRange: (r, c, n = 1, width = 1) => {
+      if (r + n - 1 > size) throw new Error("outside the sheet");
+      const range = { getValues: () => rows.slice(r - 1, r - 1 + n).map(x => x.slice(c - 1, c - 1 + width)), getBackgrounds: () => rows.slice(r - 1, r - 1 + n).map((x, i) => colours[r - 1 + i] ?? x.map(() => "#ffffff")),
+        setValues: v => { assert.equal(v.length, n); v.forEach((x, i) => { rows[r - 1 + i] = x; }); return range; },
+        setBackgrounds: v => { v.forEach((x, i) => { colours[r - 1 + i] = x; }); return range; } };
       for (const f of ["setFontWeight", "setWrap", "setNumberFormat", "setHorizontalAlignments"]) range[f] = () => range;
       return range;
     },
@@ -52,4 +55,11 @@ test("the Google Sheet follows the jobs", () => {
   delete docs["T26-00001"];
   s.post({ token: "good", job: "T26-00001" });
   assert.deepEqual(s.rows.map(r => r[1]), ["Job number", "T26-00002"]);
+  for (let i = 3; i < 2500; i++) { const job = `T26-${String(i).padStart(5, "0")}`; docs[job] = doc(job, ["Humus"], []); }
+  assert.equal(s.post({ token: "good", job: "T26-00002", all: true }), true);
+  assert.equal(s.rows.length, 2499);
+  docs["T26-09999"] = doc("T26-09999", ["Humus"], ["Humus"]);
+  s.post({ token: "good", job: "T26-09999" });
+  assert.equal(s.rows[2499][1], "T26-09999");
+  assert.equal(s.colours[2499][4], "#34C759");
 });
