@@ -4,6 +4,7 @@
 // without a valid login Firebase refuses and nothing is written.
 const TESTS = ["Water soluble chloride", "Humus", "Acid soluble sulphate", "EDX (DXRF)", "Total sulphur content",
   "Water soluble sulphate", "Loss on ignition", "Potential alkali (chemical method)", "Acid soluble content", "pH meter test"];
+const HEAD = ["Date", "Job number", "Job description", ...TESTS, "Scanned by"];
 const JOBS = "https://firestore.googleapis.com/v1/projects/agg-scanner/databases/(default)/documents/jobs";
 
 function doPost(e) {
@@ -38,9 +39,11 @@ function tab() {
   let sheet = book.getSheetByName("Jobs");
   if (!sheet) {
     sheet = book.insertSheet("Jobs", 0);
-    sheet.getRange(1, 1, 1, TESTS.length + 3).setValues([["Date", "Job number", "Job description", ...TESTS]]).setFontWeight("bold").setWrap(true);
     sheet.setFrozenRows(1);
   }
+  // Also adds a new column's heading to a sheet made before that column existed.
+  if (sheet.getRange(1, HEAD.length).getValues().flat()[0] !== HEAD[HEAD.length - 1])
+    sheet.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight("bold").setWrap(true);
   return sheet;
 }
 
@@ -49,15 +52,15 @@ function rowOf(job) {
   return tab().getRange(1, 2, tab().getLastRow()).getValues().findIndex(r => r[0] === job) + 1;
 }
 
-// One job as the sheet shows it: a tick for each test, on green once it is done.
+// One job as the sheet shows it: a tick for each test, with its result if it has one, on green once it is done.
 function toRow(doc) {
   const job = doc.name.split("/").pop(), f = doc.fields;
   const list = name => ((f[name] && f[name].arrayValue.values) || []).map(v => v.stringValue);
-  const tests = list("tests"), done = list("done");
+  const tests = list("tests"), done = list("done"), results = (f.results && f.results.mapValue.fields) || {};
   return {
     job,
-    values: [f.date.stringValue, job, f.desc ? f.desc.stringValue : "", ...TESTS.map(t => tests.includes(t) ? "✓" : "")],
-    colours: [null, null, null, ...TESTS.map(t => tests.includes(t) && done.includes(t) ? "#34C759" : null)],
+    values: [f.date.stringValue, job, f.desc ? f.desc.stringValue : "", ...TESTS.map(t => !tests.includes(t) ? "" : results[t] ? "✓ " + results[t].stringValue : "✓"), f.by ? f.by.stringValue : ""],
+    colours: [null, null, null, ...TESTS.map(t => tests.includes(t) && done.includes(t) ? "#34C759" : null), null],
   };
 }
 
@@ -76,7 +79,7 @@ function write(doc) {
 // Every job in one go, because writing thousands of rows one by one is too slow.
 function writeAll(docs) {
   if (!docs.length) return;
-  const range = tab().getRange(1, 1, tab().getLastRow(), TESTS.length + 3);
+  const range = tab().getRange(1, 1, tab().getLastRow(), HEAD.length);
   const values = range.getValues(), colours = range.getBackgrounds(), rows = new Map(values.map((r, i) => [r[1], i]));
   for (const row of docs.map(toRow)) {
     if (!rows.has(row.job)) rows.set(row.job, values.length);

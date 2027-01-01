@@ -1,7 +1,8 @@
-import { DESCS, NAMES, monthOf, parse, pick } from "./forms.js";
+// The ?v= numbers match index.html: raise them together, so a phone never mixes old and new files.
+import { DESCS, NAMES, RESULTS, monthOf, parse, pick, toResult } from "./forms.js?v=2";
 import { readPhoto, startReader } from "./reader.js";
 import { enter, hero, pop, sweep, toTop } from "./motion.js";
-import { openStore, preview } from "./store.js";
+import { openStore, preview } from "./store.js?v=2";
 
 const $ = id => document.getElementById(id);
 const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "bad" : ""; };
@@ -50,10 +51,11 @@ function listJobs() {
   document.querySelector("thead").replaceChildren(el("tr", {},
     el("th", { scope: "col" }, "Date"), el("th", { scope: "col" }, "Job number"),
     el("th", { scope: "col" }, el("span", {}, "Job description")),
-    ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { ariaLabel: "Remove" })));
+    ...NAMES.map(t => el("th", { scope: "col" }, el("span", {}, t))), el("th", { scope: "col" }, "Scanned by"), el("th", { ariaLabel: "Remove" })));
   document.querySelector("tbody").replaceChildren(...shown.map(j => el("tr", { id: j.job },
     el("td", {}, j.date), el("td", {}, editButton(j)), el("td", {}, j.desc ?? ""),
     ...NAMES.map(n => j.tests.includes(n) ? tickBox(j, n) : el("td")),
+    el("td", { className: "by" }, j.by ?? ""),
     el("td", {}, el("button", { ariaLabel: `Remove ${j.job}`, onclick: () => remove(j.job) }, "×")))));
   showSaved();
 }
@@ -65,15 +67,46 @@ function editButton(j) {
 }
 
 function tickBox(j, test) {
-  const done = Boolean(j.done?.includes(test));
-  return el("td", { className: done ? "done" : "" }, el("button", { innerHTML: TICK, ariaPressed: String(done), ariaLabel: `${test} done, ${j.job}`,
+  const done = Boolean(j.done?.includes(test)), result = j.results?.[test] ?? "";
+  const box = el("button", { innerHTML: TICK, ariaPressed: String(done), ariaLabel: `${test} done${result && `, result ${result}`}, ${j.job}`,
     onclick: async e => {
+      if (RESULTS.includes(test)) return askResult(j.job, test, done, result);
       const button = e.currentTarget;
       button.disabled = true;
       try { await store.mark(j.job, test, !done); }
       catch (err) { button.disabled = false; say(explain(err), true); toTop(); }
-    } }));
+    } });
+  if (result) { box.className = "result"; box.append(result); }
+  return el("td", { className: done ? "done" : "" }, box);
 }
+
+// Asks for the number when a test that has one is ticked.
+let asked;
+function askResult(job, test, done, result) {
+  asked = { job, test };
+  $("resultTest").textContent = test;
+  $("resultJob").textContent = job;
+  $("result").value = result;
+  $("resultBad").textContent = "";
+  $("undo").hidden = !done;
+  $("ask").showModal();
+  $("result").select();
+}
+async function saveResult(done, result) {
+  const buttons = $("ask").querySelectorAll("button");
+  buttons.forEach(b => { b.disabled = true; });
+  try { await store.mark(asked.job, asked.test, done, result); $("ask").close(); }
+  catch (err) { $("resultBad").textContent = explain(err); }  // stays open, so the number is not lost
+  buttons.forEach(b => { b.disabled = false; });
+}
+$("ask").querySelector("form").onsubmit = e => {
+  e.preventDefault();
+  const result = toResult($("result").value);
+  if (result === null) { $("resultBad").textContent = "Type a number, like 0.012."; return $("result").focus(); }
+  saveResult(true, result);
+};
+$("undo").onclick = () => saveResult(false, "");
+$("cancel").onclick = () => $("ask").close();
 $("month").onchange = $("search").oninput = listJobs;
 
 // Brings the job that was just approved into view and draws its ticks.
@@ -166,11 +199,11 @@ $("review").onsubmit = async e => {
 };
 
 $("excel").onclick = async () => {
-  const head = ["Date", "Job number", "Job description", ...NAMES].map(value => ({ value, fontWeight: "bold", wrap: true }));
+  const head = ["Date", "Job number", "Job description", ...NAMES, "Scanned by"].map(value => ({ value, fontWeight: "bold", wrap: true }));
   const rows = jobs.map(j => [{ value: j.date }, { value: j.job }, { value: j.desc ?? "", align: "center" },
-    ...NAMES.map(n => j.tests.includes(n) ? { value: "✓", align: "center", ...(j.done?.includes(n) && { backgroundColor: "#34C759" }) } : null)]);
+    ...NAMES.map(n => j.tests.includes(n) ? { value: ["✓", j.results?.[n]].filter(Boolean).join(" "), align: "center", ...(j.done?.includes(n) && { backgroundColor: "#34C759" }) } : null), { value: j.by ?? "", align: "center" }]);
   try {
-    await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, { width: 12 }, ...NAMES.map(() => ({ width: 16 }))], stickyRowsCount: 1 })
+    await writeXlsxFile([head, ...rows], { columns: [{ width: 12 }, { width: 13 }, { width: 12 }, ...NAMES.map(() => ({ width: 16 })), { width: 14 }], stickyRowsCount: 1 })
       .toFile("AGG jobs.xlsx");
   } catch (err) { console.error(err); say("The Excel file could not be made. Please try again.", true); }
 };

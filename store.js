@@ -7,6 +7,11 @@ const SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
 // Tests already done: kept when a form is scanned again, unless the test is no longer on it.
 const kept = (old, tests) => (old.done ?? []).filter(t => tests.includes(t));
 const marked = (old, test, done) => [...(old.done ?? []).filter(t => t !== test), ...(done ? [test] : [])];
+const withResult = (old, test, result) => {
+  const results = { ...old.results };
+  if (result) results[test] = result; else delete results[test];
+  return results;
+};
 
 export async function openStore(onUser, onJobs, onError, onSheetBehind) {
   if (preview) {
@@ -17,13 +22,13 @@ export async function openStore(onUser, onJobs, onError, onSheetBehind) {
     return {
       async save(job, date, tests, desc) {
         const jobs = load(), old = jobs.find(j => j.job === job);
-        if (old) Object.assign(old, { tests, desc, done: kept(old, tests) }); else jobs.push({ job, date, tests, desc, done: [] });
+        if (old) Object.assign(old, { tests, desc, done: kept(old, tests) }); else jobs.push({ job, date, tests, desc, done: [], by: "preview" });
         keep(jobs);
         return Boolean(old);
       },
-      async mark(job, test, done) {
+      async mark(job, test, done, result) {
         const jobs = load(), old = jobs.find(j => j.job === job);
-        old.done = marked(old, test, done);
+        Object.assign(old, { done: marked(old, test, done), results: withResult(old, test, result) });
         keep(jobs);
       },
       async remove(job) { keep(load().filter(j => j.job !== job)); },
@@ -56,17 +61,17 @@ export async function openStore(onUser, onJobs, onError, onSheetBehind) {
     // Firebase only knows emails, so the username "sam" is stored there as sam@agg.local.
     login: (name, password) => auth.signInWithEmailAndPassword(login, `${name.trim().toLowerCase()}@agg.local`, password),
     logout: () => auth.signOut(login),
-    // Scanning a job again updates its tests and description but keeps its date and place in the list.
+    // Scanning a job again updates its tests and description but keeps its date, its place in the list and who scanned it first.
     save: (job, date, tests, desc) => change(job, fs.runTransaction(db, async t => {
       const ref = fs.doc(db, "jobs", job), old = await t.get(ref);
       if (old.exists()) t.update(ref, { tests, desc, done: kept(old.data(), tests) });
-      else t.set(ref, { date, tests, desc, done: [], added: fs.serverTimestamp() });
+      else t.set(ref, { date, tests, desc, done: [], by: login.currentUser.email.split("@")[0], added: fs.serverTimestamp() });
       return old.exists();
     })),
     // A transaction, so a change made without internet fails openly instead of being lost later.
-    mark: (job, test, done) => change(job, fs.runTransaction(db, async t => {
-      const ref = fs.doc(db, "jobs", job);
-      t.update(ref, { done: marked((await t.get(ref)).data(), test, done) });
+    mark: (job, test, done, result) => change(job, fs.runTransaction(db, async t => {
+      const ref = fs.doc(db, "jobs", job), old = (await t.get(ref)).data();
+      t.update(ref, { done: marked(old, test, done), results: withResult(old, test, result) });
     })),
     remove: job => change(job, fs.deleteDoc(fs.doc(db, "jobs", job))),
   };

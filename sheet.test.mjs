@@ -36,7 +36,7 @@ function open(docs) {
   return { rows, colours, TESTS, post: body => doPost({ postData: { contents: JSON.stringify(body) } }) };
 }
 const list = a => ({ arrayValue: a.length ? { values: a.map(stringValue => ({ stringValue })) } : {} });
-const doc = (job, tests, done) => ({ name: `x/jobs/${job}`, fields: { date: { stringValue: "01/01/2027" }, desc: { stringValue: "S" }, tests: list(tests), done: list(done) } });
+const doc = (job, tests, done, results) => ({ name: `x/jobs/${job}`, fields: { by: { stringValue: "sam" }, date: { stringValue: "01/01/2027" }, desc: { stringValue: "S" }, tests: list(tests), done: list(done), ...(results && { results: { mapValue: { fields: Object.fromEntries(Object.entries(results).map(([k, stringValue]) => [k, { stringValue }])) } } }) } });
 
 test("the Google Sheet follows the jobs", () => {
   const docs = { "T26-00001": doc("T26-00001", ["Humus"], []) }, s = open(docs);
@@ -47,10 +47,19 @@ test("the Google Sheet follows the jobs", () => {
   assert.equal(s.post({ token: "good", job: "T26-00001" }), true);
   assert.deepEqual(s.rows[1].slice(0, 6), ["01/01/2027", "T26-00001", "S", "", "✓", ""]);
   assert.equal(s.colours[1][4], null);
-  docs["T26-00001"] = doc("T26-00001", ["Humus"], ["Humus"]);
+  docs["T26-00001"] = doc("T26-00001", ["Humus", "EDX (DXRF)"], ["Humus"], { Humus: "0.010" });
+  s.post({ token: "good", job: "T26-00001" });
+  assert.deepEqual(s.rows[1].slice(3, 8), ["", "✓ 0.010", "", "✓", ""]);
+  docs["T26-00001"] = { ...docs["T26-00001"], fields: { ...docs["T26-00001"].fields, results: { mapValue: {} } } };
+  s.post({ token: "good", job: "T26-00001" });
+  assert.equal(s.rows[1][4], "✓");
+  assert.equal(s.rows[1][13], "sam");
+  s.rows[0] = s.rows[0].slice(0, 13);  // a sheet made before "Scanned by"
+  delete docs["T26-00001"].fields.by;  // a job saved before "Scanned by"
   docs["T26-00002"] = doc("T26-00002", [], []);
   s.post({ token: "good", job: "T26-00001", all: true });
   assert.equal(s.rows.length, 3);
+  assert.deepEqual(s.rows.map(r => r[13]), ["Scanned by", "", "sam"]);
   assert.equal(s.colours[1][4], "#34C759");
   delete docs["T26-00001"];
   s.post({ token: "good", job: "T26-00001" });

@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div id="aurora" aria-hidden="true"><span></span></div>
@@ -72,12 +72,24 @@
     </div>
     <p id="empty"></p>
     <div id="scroll" tabindex="0" role="region" aria-label="Jobs table" hidden><table><thead></thead><tbody></tbody></table></div>
-    <p id="hint" hidden>Tap a tick when that test is done. It turns green. Tap a job number to edit it.</p>
+    <p id="hint" hidden>Tap a tick when that test is done. It turns green. Water soluble chloride and Humus also ask for the result. Tap a job number to edit it.</p>
   </section>
 </main>
+
+<dialog id="ask" aria-labelledby="resultTest">
+  <form novalidate>
+    <h2 id="resultTest"></h2>
+    <p id="resultJob"></p>
+    <label for="result">Result (blank if not ready)</label>
+    <input id="result" inputmode="decimal" autocomplete="off" placeholder="0.000" aria-describedby="resultBad">
+    <p id="resultBad" role="alert"></p>
+    <div><button type="button" id="cancel" class="glass">Cancel</button><button class="main">Save as done</button></div>
+    <button type="button" id="undo">Mark as not done</button>
+  </form>
+</dialog>
 <script src="vendor/write-excel-file.min.js" defer></script>
 <script src="vendor/gsap.min.js" defer></script>
 <script src="vendor/lenis.min.js" defer></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

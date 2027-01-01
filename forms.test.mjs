@@ -1,7 +1,7 @@
 // Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parse, pick } from "./forms.js";
+import { NAMES, RESULTS, parse, pick, toResult } from "./forms.js";
 
 test("finds the job and only this department's tests", () => {
   const r = parse([["Job No: T26-00001", "Job Description: SAND (FINE AGGREGATE)", "3 ASO033 Drying Shrinkage", "4 ASO049 Potential Alkali Reactivity(Mortar-Bar Method)",
@@ -35,6 +35,11 @@ test("lists one month, and searches every month", () => {
   assert.deepEqual(found("2027-01", "81252"), ["T26-81252"]);
   assert.deepEqual(found("2027-01", "t26 812"), ["T26-81252"]);
   assert.deepEqual(found("2027-01", "99999"), []);
+});
+test("checks a typed result", () => {
+  assert.ok(RESULTS.every(t => NAMES.includes(t)));
+  assert.deepEqual(["0.010", " 0,05 ", "12", ""].map(toResult), ["0.010", "0.05", "12", ""]);
+  assert.deepEqual(["abc", "1.2.3", "-1", ".", "1e5", "1234567"].map(toResult), Array(6).fill(null));
 });
 test("warns about unclear readings", () => {
   const w = (...readings) => parse(readings).warnings.join(" ");

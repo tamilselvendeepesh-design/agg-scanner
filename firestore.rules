@@ -1,16 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Results typed in for the tests that have one (RESULTS in forms.js).
+    function number(v) { return v is string && v.matches('[0-9]{1,6}([.][0-9]{1,6})?'); }
+    function results(r) {
+      return r is map && r.keys().hasOnly(['Water soluble chloride', 'Humus'])
+        && number(r.get('Water soluble chloride', '0')) && number(r.get('Humus', '0'));
+    }
+    // Who scanned a job first: always the person logged in, and never changed later.
+    function scannedBy(name) {
+      return resource == null ? name == '' || name + '@agg.local' == request.auth.token.email : name == resource.data.get('by', '');
+    }
     // Only people with a login you created. Keep "Enable create (sign-up)" turned off in Authentication.
     match /jobs/{job} {
       allow read, delete: if request.auth != null;
       allow create, update: if request.auth != null
         && job.matches('T[0-9]{2}-[0-9]{5}')
-        && request.resource.data.keys().hasOnly(['date', 'tests', 'desc', 'done', 'added'])
+        && request.resource.data.keys().hasOnly(['date', 'tests', 'desc', 'done', 'results', 'by', 'added'])
         && request.resource.data.date is string && request.resource.data.date.size() == 10
         && request.resource.data.tests is list && request.resource.data.tests.size() <= 30
         && request.resource.data.desc in ['', 'S', 'O', 'MS', 'NS']
-        && request.resource.data.get('done', []) is list && request.resource.data.get('done', []).size() <= 30;
+        && request.resource.data.get('done', []) is list && request.resource.data.get('done', []).size() <= 30
+        && results(request.resource.data.get('results', {}))
+        && scannedBy(request.resource.data.get('by', ''));
     }
   }
 }

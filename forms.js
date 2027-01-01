@@ -13,6 +13,13 @@ export const TESTS = [
   ["pH meter test", /\bpH\b/i],
 ];
 export const NAMES = TESTS.map(t => t[0]);
+// Tests whose result is a number, typed in when the test is done. firestore.rules lists them too.
+export const RESULTS = ["Water soluble chloride", "Humus"];
+// The number as it is saved, "" if left blank, or null if it is not a number. Kept as text so 0.010 stays 0.010.
+export const toResult = typed => {
+  const value = typed.trim().replace(",", ".");
+  return value === "" || /^\d{1,6}(\.\d{1,6})?$/.test(value) ? value : null;
+};
 // Job descriptions: [code saved, meaning, pattern]. The first match wins, because
 // "Fine Aggregate(M.Sand)" is manufactured sand, not plain fine aggregate.
 export const DESCS = [
